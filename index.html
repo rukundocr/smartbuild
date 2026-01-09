@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
+  <style>
+    :root { --sidebar-bg: #001f3f; --accent: #0d6efd; --border-color: #30363d; }
+    body { background-color: #0b0e14; color: #ffffff; font-family: 'Segoe UI', sans-serif; overflow-x: hidden; }
+    #login-screen { height: 100vh; display: flex; align-items: center; justify-content: center; background: #000; position: fixed; width:100%; top:0; left:0; z-index: 2000; }
+    .login-card { background-color: #161b22; border: 1px solid var(--border-color); border-radius: 16px; width: 340px; }
+    #wrapper { display: flex; width: 100%; align-items: stretch; }
+    #sidebar { min-width: 260px; max-width: 260px; background: var(--sidebar-bg); color: #fff; transition: all 0.3s ease; min-height: 100vh; border-right: 2px solid #003366; position: relative; }
+    #content { width: 100%; transition: all 0.3s; min-width: 0; }
+    .nav-link { color: #ffffff !important; cursor: pointer; padding: 15px 25px; display: block; text-decoration: none; border-bottom: 1px solid rgba(255,255,255,0.05); }
+    .nav-link:hover, .nav-link.current { background: var(--accent); }
+    .stat-card { background: #161b22; border: 1px solid var(--border-color); border-radius: 12px; padding: 25px; }
+    .stat-label { color: #8b949e; font-size: 0.85rem; font-weight: bold; text-transform: uppercase; }
+    .stat-value { font-size: 2rem; font-weight: 700; margin-top: 10px; }
+    .form-container { background-color: #000000 !important; border: 2px solid #ffffff; border-radius: 12px; }
+    .form-container label { color: #ffffff !important; font-weight: bold; margin-bottom: 8px; }
+    .form-container .form-control, .form-container .form-select { background-color: #000000 !important; color: #ffffff !important; border: 1px solid #ffffff !important; padding: 10px; }
+    .table-responsive { background: #161b22; border-radius: 8px; border: 1px solid var(--border-color); overflow-x: auto; }
+    .label-id { font-family: 'Courier New', monospace; background: #30363d; padding: 2px 8px; border-radius: 4px; color: #58a6ff; font-weight: bold; }
+    .hidden { display: none !important; }
+    #loader { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 9999; display: none; align-items: center; justify-content: center; flex-direction: column; }
+    .pagination .page-link { background: #161b22; border-color: var(--border-color); color: #fff; font-size: 0.8rem; }
+    .pagination .active .page-link { background: var(--accent); border-color: var(--accent); }
+    tfoot tr { border-top: 2px solid var(--accent) !important; }
+    .mobile-close { display: none; position: absolute; right: 15px; top: 15px; font-size: 1.5rem; cursor: pointer; z-index: 2001; }
+    @media (max-width: 992px) { 
+      #sidebar { position: fixed; z-index: 2050; margin-left: -260px; height: 100%; } 
+      #sidebar.active { margin-left: 0; } 
+      .mobile-close { display: block; }
+    }
+  </style>
+</head>
+<body>
+  <div id="loader"><div class="spinner-border text-primary"></div><div class="mt-3 fw-bold">Processing...</div></div>
+
+  <div id="login-screen">
+    <div class="login-card p-5 text-center shadow-lg">
+      <h3 class="fw-bold mb-4">SMART BUILD LTD</h3>
+      <input type="password" id="adminPin" class="form-control mb-4 text-center" placeholder="PIN" style="letter-spacing: 5px;">
+      <button onclick="handleLogin()" class="btn btn-primary w-100 fw-bold">ATTEMPT LOGIN...</button>
+      <div id="loginError" class="text-danger mt-3 small hidden">INVALID PIN. TRY AGAIN.. </div>
+    </div>
+  </div>
+
+  <div id="main-app" class="hidden">
+    <div id="wrapper">
+      <nav id="sidebar">
+        <div class="mobile-close" onclick="toggleSidebar()"><i class="fas fa-times"></i></div>
+        <div class="p-4 text-center border-bottom border-secondary"><h4>SMART BUILD LTD</h4></div>
+        <div class="p-6 text-center btn-success border-bottom border-success"><h6>Version V1.1</h6></div>
+        <div class="mt-3">
+          <a onclick="switchTab('dash-sec', this); loadData(); loadTaxSummary();" class="nav-link current"><i class="fas fa-chart-line me-3"></i>Dashboard</a>
+          <a onclick="switchTab('record-sec', this)" class="nav-link"><i class="fas fa-plus-circle me-3"></i>New Entry</a>
+          <a onclick="switchTab('history-sec', this); loadData();" class="nav-link"><i class="fas fa-database me-3"></i>History Logs</a>
+          <a onclick="switchTab('proforma-sec', this); resetInvoiceForm();" class="nav-link"><i class="fas fa-file-invoice me-3"></i>Proforma Invoice</a>
+          <a onclick="switchTab('inv-history-sec', this); loadInvoiceHistory();" class="nav-link"><i class="fas fa-archive me-3"></i>Invoice Archive</a>
+          <a onclick="logout()" class="nav-link text-danger mt-5"><i class="fas fa-sign-out-alt me-3"></i>Logout</a>
+        </div>
+      </nav>
+
+      <div id="content">
+        <nav class="navbar navbar-dark bg-dark px-3 py-2 border-bottom border-secondary sticky-top">
+          <button class="btn btn-outline-light border-0" onclick="toggleSidebar()"><i class="fas fa-bars fa-lg"></i></button>
+          <span class="navbar-brand mb-0 h1 ms-3" id="page-title">Dashboard</span>
+        </nav>
+
+        <div class="container-fluid p-4">
+          <div id="dash-sec">
+            <h4 class="mb-4 text-white-50">Operational Summary</h4>
+            <div class="row g-4">
+              <div class="col-md-6"><div class="stat-card"><div class="stat-label">Total Lifetime Expenses (RWF)</div><div class="stat-value" id="total-lifetime">0.00</div></div></div>
+              <div class="col-md-6"><div class="stat-card"><div class="stat-label">Daily Expense Checker</div><input type="date" id="dashDateFilter" class="form-control bg-dark text-white border-secondary my-2" onchange="calculateDailyTotal()"><div class="stat-value text-info" id="total-daily">0.00</div></div></div>
+            </div>
+            <h4 class="mt-5 mb-4 text-white-50">Tax Reporting: Monthly Summary</h4>
+            <div class="table-responsive">
+              <table class="table table-dark table-striped">
+                <thead><tr><th>Month</th><th>Expenses (RWF)</th><th>Invoiced (RWF)</th><th>Net Balance</th></tr></thead>
+                <tbody id="monthly-tax-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="record-sec" class="hidden">
+            <div class="card form-container p-4 p-md-5"><h4 class="mb-4 text-white border-bottom pb-3">Register New Expense</h4>
+              <form id="expForm" onsubmit="saveData(event)">
+                <div class="row g-4">
+                  <div class="col-md-6"><label>Receiver Name</label><input type="text" id="p_name" class="form-control" required></div>
+                  <div class="col-md-6"><label>Amount Paid (RWF)</label><input type="number" id="p_amount" class="form-control" step="0.01" required></div>
+                  <div class="col-md-6"><label>Phone Number</label><input type="tel" id="p_phone" class="form-control" required></div>
+                  <div class="col-md-6"><label>Transaction Date</label><input type="date" id="p_date" class="form-control" required></div>
+                  <div class="col-12"><label>Payment Method</label><select id="p_mode" class="form-select"><option>Cash</option><option>Bank Transfer</option><option>Mobile Money</option></select></div>
+                </div>
+                <button type="submit" class="btn btn-light mt-4 px-5 fw-bold rounded-pill">SAVE RECORD</button>
+              </form>
+            </div>
+          </div>
+
+          <div id="history-sec" class="hidden">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+               <h3 class="text-white fw-bold mb-0">EXPENSE HISTORY LOGS</h3>
+               <div class="d-flex gap-2">
+                 <button class="btn btn-outline-success btn-sm" onclick="exportExpenseExcel()"><i class="fas fa-file-excel"></i> Excel</button>
+                 <button class="btn btn-outline-danger btn-sm" onclick="exportExpensePDF()"><i class="fas fa-file-pdf"></i> PDF Report</button>
+               </div>
+            </div>
+            <div class="row mb-4 g-3 align-items-end">
+              <div class="col-md-4"><label>SEARCH NAME/ID</label><input type="text" id="searchName" class="form-control bg-dark text-white border-secondary" placeholder="Search..." onkeyup="applyFilters()"></div>
+              <div class="col-md-4"><label>SPECIFIC DATE</label><input type="date" id="searchDate" class="form-control bg-dark text-white border-secondary" onchange="applyFilters()"></div>
+              <div class="col-md-4"><label>MONTH FILTER</label><input type="month" id="searchMonth" class="form-control bg-dark text-white border-secondary" onchange="applyFilters()"></div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-dark table-hover mb-0">
+                    <thead><tr><th>ID</th><th>Name</th><th>Amount (RWF)</th><th>Phone</th><th>Date</th><th>Mode</th><th class="text-end px-4">Actions</th></tr></thead>
+                    <tbody id="table-body"></tbody>
+                    <tfoot id="exp-foot"></tfoot>
+                </table>
+            </div>
+            <nav class="mt-3"><ul class="pagination justify-content-center" id="pagination"></ul></nav>
+          </div>
+
+          <div id="proforma-sec" class="hidden">
+            <div class="card form-container p-4 shadow-lg" style="border-color: #0d6efd !important;">
+              <h4 class="mb-4 text-white border-bottom border-primary pb-3" id="inv-form-title">Generate Proforma Invoice</h4>
+              <div class="row g-3 mb-4">
+                <div class="col-md-6"><label>Client Name</label><input type="text" id="inv_client" class="form-control"></div>
+                <div class="col-md-6"><label>Site Name</label><input type="text" id="inv_site" class="form-control"></div>
+              </div>
+              <div class="table-responsive"><table class="table table-dark table-bordered">
+                <thead><tr><th>Item Name</th><th>Specs</th><th>Unit</th><th>Qty</th><th>U.P (RWF)</th><th>Total</th><th></th></tr></thead>
+                <tbody id="invoice-items-body"></tbody>
+              </table></div>
+              <button class="btn btn-outline-info btn-sm mt-2 mb-4" onclick="addInvoiceRow()"><i class="fas fa-plus"></i> Add Item Row</button>
+              <div class="row justify-content-end text-end"><div class="col-md-4 border border-secondary p-3 rounded">
+                <div>Subtotal: <span id="inv-subtotal">0.00</span> RWF</div>
+                <div class="text-info">VAT (18%): <span id="inv-vat">0.00</span> RWF</div>
+                <div class="fw-bold text-success fs-5">TOTAL: <span id="inv-total">0.00</span> RWF</div>
+              </div></div>
+              <div class="d-flex gap-2 mt-4">
+                <button class="btn btn-primary fw-bold px-4" onclick="processInvoice('download')"><i class="fas fa-download"></i> SAVE & DOWNLOAD</button>
+                <button class="btn btn-success fw-bold px-4" onclick="processInvoice('print')"><i class="fas fa-print"></i> SAVE & PRINT</button>
+                <button class="btn btn-outline-secondary fw-bold px-4" onclick="resetInvoiceForm()">CLEAR</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="inv-history-sec" class="hidden">
+            <h3 class="text-white fw-bold mb-4">INVOICE ARCHIVE</h3>
+            <div class="row mb-4 g-3 align-items-end">
+              <div class="col-md-6"><label>SEARCH CLIENT / SITE</label><input type="text" id="searchInvoice" class="form-control bg-dark text-white border-secondary" placeholder="Type to filter..." onkeyup="applyInvoiceFilters()"></div>
+              <div class="col-md-6"><label>MONTH FILTER</label><input type="month" id="invSearchMonth" class="form-control bg-dark text-white border-secondary" onchange="applyInvoiceFilters()"></div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-dark">
+                    <thead><tr><th>Inv #</th><th>Client</th><th>Site</th><th>Total (RWF)</th><th>Date</th><th class="text-end px-4">Action</th></tr></thead>
+                    <tbody id="inv-history-body"></tbody>
+                    <tfoot id="inv-foot"></tfoot>
+                </table>
+            </div>
+            <nav class="mt-3"><ul class="pagination justify-content-center" id="inv-pagination"></ul></nav>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="editModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content bg-dark border-secondary">
+    <div class="modal-header border-secondary"><h5 class="modal-title">Edit Record</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body"><form id="editForm" onsubmit="updateData(event)"><input type="hidden" id="edit-id">
+      <div class="mb-3"><label class="text-white small fw-bold">Name</label><input type="text" id="edit-name" class="form-control"></div>
+      <div class="row mb-3"><div class="col-6"><label class="text-white small fw-bold">Amount</label><input type="number" id="edit-amount" class="form-control"></div><div class="col-6"><label class="text-white small fw-bold">Date</label><input type="date" id="edit-date" class="form-control"></div></div>
+      <div class="mb-3"><label class="text-white small fw-bold">Phone</label><input type="tel" id="edit-phone" class="form-control"></div>
+      <div class="mb-3"><label class="text-white small fw-bold">Method</label>
+        <select id="edit-mode" class="form-select bg-dark text-white border-secondary"><option>Cash</option><option>Bank Transfer</option><option>Mobile Money</option></select>
+      </div>
+      <button type="submit" class="btn btn-info w-100 fw-bold">UPDATE RECORD</button></form></div>
+  </div></div></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    let rawData = [], filteredData = [], rawInvoices = [], filteredInvoices = [];
+    let expPage = 1, invPage = 1, rowsPerPage = 10, editingInvoiceId = null;
+    const loader = document.getElementById('loader');
+
+    function toggleSidebar() { document.getElementById('sidebar').classList.toggle('active'); }
+    function switchTab(id, el) {
+      if (window.innerWidth <= 992) document.getElementById('sidebar').classList.remove('active');
+      document.querySelectorAll('#content > .container-fluid > div').forEach(div => div.classList.add('hidden'));
+      document.getElementById(id).classList.remove('hidden');
+      document.querySelectorAll('.nav-link').forEach(n => n.classList.remove('current'));
+      el.classList.add('current');
+      document.getElementById('page-title').innerText = el.innerText.trim();
+    }
+
+    function handleLogin() {
+      const pin = document.getElementById('adminPin').value;
+      google.script.run.withSuccessHandler(res => {
+        if (res.success) { 
+          document.getElementById('login-screen').classList.add('hidden'); 
+          document.getElementById('main-app').classList.remove('hidden');
+          document.getElementById('dashDateFilter').valueAsDate = new Date();
+          loadData(); loadTaxSummary();
+        } else { document.getElementById('loginError').classList.remove('hidden'); }
+      }).verifyAccess(pin);
+    }
+
+    function logout() {
+      document.getElementById('main-app').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+      document.getElementById('adminPin').value = '';
+      window.scrollTo(0,0);
+    }
+
+    function loadData() {
+      loader.style.display = 'flex';
+      google.script.run.withSuccessHandler(data => { 
+        loader.style.display = 'none';
+        rawData = data.reverse(); updateDashboardMetrics(); applyFilters(); 
+      }).getExpenseData();
+    }
+
+    function updateDashboardMetrics() {
+      const total = rawData.reduce((acc, curr) => acc + Number(curr[2]), 0);
+      document.getElementById('total-lifetime').innerText = total.toLocaleString();
+      calculateDailyTotal();
+    }
+
+    function calculateDailyTotal() {
+      const selected = document.getElementById('dashDateFilter').value;
+      const daily = rawData.filter(r => r[4] === selected).reduce((acc, curr) => acc + Number(curr[2]), 0);
+      document.getElementById('total-daily').innerText = daily.toLocaleString();
+    }
+
+    function loadTaxSummary() {
+      google.script.run.withSuccessHandler(summary => {
+        const months = Object.keys(summary).sort().reverse();
+        document.getElementById('monthly-tax-body').innerHTML = months.map(m => {
+          const net = summary[m].invoice - summary[m].expense;
+          return `<tr><td>${m}</td><td class="text-danger">${summary[m].expense.toLocaleString()}</td><td class="text-success">${summary[m].invoice.toLocaleString()}</td><td class="fw-bold ${net >= 0 ? 'text-success' : 'text-danger'}">${net.toLocaleString()}</td></tr>`;
+        }).join('');
+      }).getMonthlySummaryData();
+    }
+
+    function applyFilters() {
+      const nQ = document.getElementById('searchName').value.toLowerCase();
+      const dQ = document.getElementById('searchDate').value;
+      const mQ = document.getElementById('searchMonth').value;
+      filteredData = rawData.filter(r => {
+        const matchName = (r[1].toLowerCase().includes(nQ) || r[0].toLowerCase().includes(nQ));
+        const matchDate = (dQ === "" || r[4] === dQ);
+        const matchMonth = (mQ === "" || r[4].substring(0, 7) === mQ);
+        return matchName && matchDate && matchMonth;
+      });
+      renderExpTable(1);
+    }
+
+    function renderExpTable(page) {
+      expPage = page; const start = (page - 1) * rowsPerPage; const pageData = filteredData.slice(start, start + rowsPerPage);
+      const filterTotal = filteredData.reduce((acc, r) => acc + Number(r[2]), 0);
+      document.getElementById('table-body').innerHTML = pageData.map((r, i) => `
+        <tr><td><span class="label-id">${r[0]}</span></td><td class="fw-bold">${r[1]}</td><td>${Number(r[2]).toLocaleString()}</td>
+        <td>${r[3]}</td><td>${r[4]}</td><td>${r[5]}</td>
+        <td class="text-end px-4">
+          <button class="btn btn-sm btn-info me-1" onclick="openEditModal(${start + i})"><i class="fas fa-edit"></i></button>
+          <button class="btn btn-sm btn-danger" onclick="confirmDelete('${r[0]}')"><i class="fas fa-trash"></i></button>
+        </td></tr>`).join('');
+      document.getElementById('exp-foot').innerHTML = `<tr class="table-primary text-dark fw-bold"><td colspan="2" class="text-end">FILTERED TOTAL:</td><td colspan="5">${filterTotal.toLocaleString()} RWF</td></tr>`;
+      renderPagination('pagination', filteredData.length, expPage, 'renderExpTable');
+    }
+
+    function openEditModal(idx) {
+      const r = filteredData[idx];
+      document.getElementById('edit-id').value = r[0];
+      document.getElementById('edit-name').value = r[1];
+      document.getElementById('edit-amount').value = r[2];
+      document.getElementById('edit-phone').value = r[3];
+      document.getElementById('edit-date').value = r[4];
+      document.getElementById('edit-mode').value = r[5];
+      new bootstrap.Modal(document.getElementById('editModal')).show();
+    }
+
+    function updateData(e) {
+      e.preventDefault();
+      loader.style.display = 'flex';
+      const id = document.getElementById('edit-id').value;
+      const d = { name: document.getElementById('edit-name').value, amount: document.getElementById('edit-amount').value, phone: document.getElementById('edit-phone').value, date: document.getElementById('edit-date').value, mode: document.getElementById('edit-mode').value };
+      google.script.run.withSuccessHandler(() => {
+        loader.style.display = 'none';
+        bootstrap.Modal.getInstance(document.getElementById('editModal')).hide();
+        loadData(); loadTaxSummary();
+      }).updateExpense(id, d);
+    }
+
+    function renderPagination(id, totalItems, current, funcName) {
+      const pages = Math.ceil(totalItems / rowsPerPage);
+      let html = ''; if(pages <= 1) { document.getElementById(id).innerHTML = ''; return; }
+      for(let i=1; i<=pages; i++) html += `<li class="page-item ${i === current ? 'active' : ''}"><a class="page-link" href="#" onclick="${funcName}(${i}); return false;">${i}</a></li>`;
+      document.getElementById(id).innerHTML = html;
+    }
+
+    function exportExpensePDF() {
+      const { jsPDF } = window.jspdf; const doc = new jsPDF();
+      const totalAmount = filteredData.reduce((acc, r) => acc + Number(r[2]), 0);
+      doc.setFontSize(18); doc.setTextColor(0, 31, 63); doc.text("SMARTBUILD LTD", 14, 20);
+      doc.setFontSize(9); doc.setTextColor(100); doc.text("TIN: 120333710", 14, 26); doc.text("ADDRESS: GASABO, KIGALI", 14, 30); doc.text("REPORT DATE: " + new Date().toLocaleDateString(), 14, 34);
+      doc.line(14, 40, 196, 40); doc.setFontSize(14); doc.setTextColor(0); doc.setFont(undefined, 'bold'); doc.text("DETAILED EXPENSE LOGS", 14, 50);
+      doc.autoTable({ startY: 55, head: [['ID', 'Receiver', 'Amount (RWF)', 'Date', 'Mode']], body: filteredData.map(r => [r[0], r[1], Number(r[2]).toLocaleString(), r[4], r[5]]), theme: 'grid', headStyles: { fillGray: [0, 31, 63], textColor: [255, 255, 255] }});
+      const finalY = doc.lastAutoTable.finalY + 20; doc.setFontSize(11); doc.setFont(undefined, 'bold'); doc.text("GRAND TOTAL: " + totalAmount.toLocaleString() + " RWF", 14, finalY);
+      doc.save("Expense_Report.pdf");
+    }
+
+    function exportExpenseExcel() {
+      let csvContent = "data:text/csv;charset=utf-8,ID,Receiver,Amount (RWF),Phone,Date,Payment Mode\n";
+      filteredData.forEach(r => { csvContent += r.join(",") + "\n"; });
+      const encodedUri = encodeURI(csvContent); const link = document.createElement("a");
+      link.setAttribute("href", encodedUri); link.setAttribute("download", "Expense_Logs.csv");
+      document.body.appendChild(link); link.click(); document.body.removeChild(link);
+    }
+
+    function addInvoiceRow() {
+      const row = document.createElement('tr');
+      row.innerHTML = `<td><input type="text" class="form-control itm-name"></td><td><input type="text" class="form-control itm-spec"></td><td><input type="text" class="form-control itm-unit" placeholder="m/pc"></td><td><input type="number" class="form-control itm-qty" oninput="calcInv()" value="1"></td><td><input type="number" class="form-control itm-up" oninput="calcInv()" value="0"></td><td class="itm-total pt-3">0.00</td><td><button class="btn btn-sm btn-danger" onclick="this.parentElement.parentElement.remove(); calcInv();"><i class="fas fa-times"></i></button></td>`;
+      document.getElementById('invoice-items-body').appendChild(row);
+    }
+
+    function calcInv() {
+      let sub = 0;
+      document.querySelectorAll('#invoice-items-body tr').forEach(row => {
+        const qty = row.querySelector('.itm-qty').value || 0;
+        const up = row.querySelector('.itm-up').value || 0;
+        const t = qty * up;
+        row.querySelector('.itm-total').innerText = t.toLocaleString(); sub += t;
+      });
+      document.getElementById('inv-subtotal').innerText = sub.toLocaleString();
+      document.getElementById('inv-vat').innerText = (sub * 0.18).toLocaleString();
+      document.getElementById('inv-total').innerText = (sub * 1.18).toLocaleString();
+    }
+
+    function processInvoice(action) {
+      const client = document.getElementById('inv_client').value; const site = document.getElementById('inv_site').value;
+      if(!client || !site) { alert("Fill client and site details."); return; }
+      const data = { clientName: client, siteName: site, subtotal: document.getElementById('inv-subtotal').innerText, vat: document.getElementById('inv-vat').innerText, total: document.getElementById('inv-total').innerText, items: [] };
+      document.querySelectorAll('#invoice-items-body tr').forEach((row, index) => {
+        data.items.push([
+          (index + 1).toString(), // # Column
+          row.querySelector('.itm-name').value, 
+          row.querySelector('.itm-spec').value, 
+          row.querySelector('.itm-unit').value, 
+          row.querySelector('.itm-qty').value, 
+          row.querySelector('.itm-up').value, 
+          row.querySelector('.itm-total').innerText
+        ]);
+      });
+      loader.style.display = 'flex';
+      if(editingInvoiceId) {
+        google.script.run.withSuccessHandler(res => { generatePDF(editingInvoiceId, data, action); loader.style.display = 'none'; resetInvoiceForm(); loadInvoiceHistory(); }).updateInvoice(editingInvoiceId, data);
+      } else {
+        google.script.run.withSuccessHandler(res => { generatePDF(res.id, data, action); loader.style.display = 'none'; resetInvoiceForm(); loadTaxSummary(); }).saveProforma(data);
+      }
+    }
+
+    function generatePDF(id, data, action) {
+      const { jsPDF } = window.jspdf; const doc = new jsPDF();
+      doc.setFontSize(18); doc.setTextColor(0, 31, 63); doc.text("SMARTBUILD LTD", 14, 20);
+      doc.setFontSize(9); doc.setTextColor(100); doc.text("TIN: 120333710", 14, 26); doc.text("ADDRESS: GASABO, KIGALI", 14, 30); doc.text("DATE: " + new Date().toLocaleDateString(), 14, 34);
+      doc.line(14, 45, 196, 45); doc.setFontSize(14); doc.setTextColor(0); doc.setFont(undefined, 'bold'); doc.text("PROFORMA INVOICE: " + id, 14, 55);
+      doc.setFontSize(11); doc.setFont(undefined, 'normal'); doc.text("CLIENT: " + data.clientName, 14, 62); doc.text("SITE: " + data.siteName, 14, 68);
+      doc.autoTable({ startY: 75, head: [['#', 'Item Name', 'Specs', 'Unit', 'Qty', 'U.P (RWF)', 'Total (RWF)']], body: data.items, theme: 'grid', headStyles: { fillGray: [0, 31, 63], textColor: [255, 255, 255] }});
+      const finalY = doc.lastAutoTable.finalY + 10; doc.text("Subtotal: " + data.subtotal + " RWF", 130, finalY); doc.text("VAT (18%): " + data.vat + " RWF", 130, finalY + 6);
+      doc.setFont(undefined, 'bold'); doc.text("GRAND TOTAL: " + data.total + " RWF", 130, finalY + 12);
+      if(action === 'print') { doc.autoPrint(); window.open(doc.output('bloburl'), '_blank'); } else { doc.save(id + "_" + data.clientName + ".pdf"); }
+    }
+
+    function openEditInvoice(idx) {
+      const r = filteredInvoices[idx];
+      editingInvoiceId = r[0];
+      document.getElementById('inv_client').value = r[1];
+      document.getElementById('inv_site').value = r[2];
+      const items = JSON.parse(r[3]);
+      const container = document.getElementById('invoice-items-body');
+      container.innerHTML = '';
+      items.forEach(item => {
+        const row = document.createElement('tr');
+        // Index mapping: 1=Name, 2=Spec, 3=Unit, 4=Qty, 5=UP, 6=Total
+        row.innerHTML = `<td><input type="text" class="form-control itm-name" value="${item[1]}"></td><td><input type="text" class="form-control itm-spec" value="${item[2]}"></td><td><input type="text" class="form-control itm-unit" value="${item[3]}"></td><td><input type="number" class="form-control itm-qty" oninput="calcInv()" value="${item[4]}"></td><td><input type="number" class="form-control itm-up" oninput="calcInv()" value="${item[5].toString().replace(/,/g,'')}"></td><td class="itm-total pt-3">${item[6]}</td><td><button class="btn btn-sm btn-danger" onclick="this.parentElement.parentElement.remove(); calcInv();"><i class="fas fa-times"></i></button></td>`;
+        container.appendChild(row);
+      });
+      calcInv();
+      switchTab('proforma-sec', document.querySelector('[onclick*="proforma-sec"]'));
+      document.getElementById('inv-form-title').innerText = "Editing: " + editingInvoiceId;
+    }
+
+    function resetInvoiceForm() {
+      document.getElementById('inv_client').value = ''; document.getElementById('inv_site').value = '';
+      document.getElementById('invoice-items-body').innerHTML = ''; document.getElementById('inv-subtotal').innerText = '0.00';
+      document.getElementById('inv-vat').innerText = '0.00'; document.getElementById('inv-total').innerText = '0.00';
+      document.getElementById('inv-form-title').innerText = "Generate Proforma Invoice";
+      editingInvoiceId = null;
+    }
+
+    function loadInvoiceHistory() {
+      loader.style.display = 'flex';
+      google.script.run.withSuccessHandler(data => { loader.style.display = 'none'; rawInvoices = data.reverse(); applyInvoiceFilters(); }).getInvoiceData();
+    }
+
+    function applyInvoiceFilters() {
+      const query = document.getElementById('searchInvoice').value.toLowerCase();
+      const mQ = document.getElementById('invSearchMonth').value;
+      filteredInvoices = rawInvoices.filter(r => (r[1].toLowerCase().includes(query) || r[2].toLowerCase().includes(query) || r[0].toLowerCase().includes(query)) && (mQ === "" || r[7].substring(0, 7) === mQ));
+      renderInvTable(1);
+    }
+
+    function renderInvTable(page) {
+      invPage = page; const start = (page - 1) * rowsPerPage; const pageData = filteredInvoices.slice(start, start + rowsPerPage);
+      const filterTotal = filteredInvoices.reduce((acc, r) => acc + Number(String(r[6]).replace(/,/g, '')), 0);
+      document.getElementById('inv-history-body').innerHTML = pageData.map((r, i) => `
+        <tr><td><span class="label-id">${r[0]}</span></td><td>${r[1]}</td><td>${r[2]}</td><td class="text-success fw-bold">${r[6]}</td><td>${r[7]}</td>
+        <td class="text-end px-4">
+        <button class="btn btn-sm btn-warning me-1" onclick="openEditInvoice(${start + i})"><i class="fas fa-edit"></i> Edit</button>
+        <button class="btn btn-sm btn-outline-info me-1" onclick="reAction(${start + i}, 'download')"><i class="fas fa-download"></i></button>
+        <button class="btn btn-sm btn-outline-success" onclick="reAction(${start + i}, 'print')"><i class="fas fa-print"></i></button></td></tr>`).join('');
+      document.getElementById('inv-foot').innerHTML = `<tr class="table-success text-dark fw-bold"><td colspan="3" class="text-end">FILTERED REVENUE:</td><td colspan="3">${filterTotal.toLocaleString()} RWF</td></tr>`;
+      renderPagination('inv-pagination', filteredInvoices.length, invPage, 'renderInvTable');
+    }
+
+    function reAction(idx, type) {
+      const r = filteredInvoices[idx];
+      generatePDF(r[0], { clientName: r[1], siteName: r[2], subtotal: r[4], vat: r[5], total: r[6], items: JSON.parse(r[3]) }, type);
+    }
+
+    function saveData(e) { e.preventDefault(); loader.style.display = 'flex'; google.script.run.withSuccessHandler(() => { loader.style.display = 'none'; loadData(); loadTaxSummary(); document.getElementById('expForm').reset(); }).saveExpense({ name: document.getElementById('p_name').value, amount: document.getElementById('p_amount').value, phone: document.getElementById('p_phone').value, date: document.getElementById('p_date').value, mode: document.getElementById('p_mode').value }); }
+    function confirmDelete(id) { if(confirm("Delete " + id + "?")) google.script.run.withSuccessHandler(() => { loadData(); loadTaxSummary(); }).deleteExpense(id); }
+  </script>
+</body>
+</html>
